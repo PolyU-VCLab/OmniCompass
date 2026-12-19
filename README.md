@@ -39,7 +39,7 @@ Lei Zhang<sup>1,2</sup>
 </div>
 
 <p align="center">
-  <img src="assets/index.png" width="1000" alt="Overall model performance on OmniCompass-VL">
+  <img src="assets/index.png" width="1000" alt="Top 10 models on OmniCompass-VL and OmniCompass-AV">
 </p>
 
 OmniCompass is a holistic benchmark for omni-modal video grounding and understanding, comprising **820 videos** and built with approximately **1,800 human annotation hours**. It covers **2 target specifications** (Text and Text+Image), **2 complementary evaluation tracks** (OmniCompass-VL and OmniCompass-AV), **3 core tasks** (temporal grounding, spatial grounding, and question answering), and **3 video duration categories** (short, medium, and long). We evaluate **50+ MLLMs** on both task performance and cross-specification consistency.
@@ -55,6 +55,7 @@ OmniCompass is a holistic benchmark for omni-modal video grounding and understan
 
 ## 🔥 News
 
+* **`2026.12.01`** 🤝🤝 Thanks to the [ModelScope](https://modelscope.cn/home) team for integrating OmniCompass-VL into [EvalScope](https://evalscope.readthedocs.io/en/latest/benchmarks/omnicompass_vl.html)! You can now evaluate your models on OmniCompass-VL through EvalScope.
 * **`2026.10.17`** ✅✅ We have integrated OmniCompass into [LMMs-Eval](https://github.com/EvolvingLMMs-Lab/lmms-eval)! You can now evaluate your models on our benchmark by following the instructions [here](https://github.com/EvolvingLMMs-Lab/lmms-eval/blob/main/lmms_eval/tasks/omnicompass/README.md).
 * **`2026.10.06`** 🤗🤗 We release OmniCompass, a holistic benchmark for omni-modal video grounding and understanding.
 

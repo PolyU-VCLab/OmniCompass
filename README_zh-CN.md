@@ -39,7 +39,7 @@ Lei Zhang<sup>1,2</sup>
 </div>
 
 <p align="center">
-  <img src="assets/index.png" width="1000" alt="各模型在 OmniCompass-VL 上的整体表现">
+  <img src="assets/index.png" width="1000" alt="OmniCompass-VL 和 OmniCompass-AV 各自的前 10 名模型">
 </p>
 
 OmniCompass 是一个面向全模态视频定位与理解的综合评测基准，包含 **820 个视频**，投入约 **1,800 人工标注小时**。基准覆盖 **2 种目标指代**（纯文本、文本+图像）、**2 条互补评测轨道**（OmniCompass-VL 和 OmniCompass-AV）、**3 项核心任务**（时间定位、空间定位、视频问答）和 **3 类视频时长**（短视频、中视频、长视频），并评测 **50+ 个多模态大模型** 的任务表现与跨指代一致性。
@@ -55,6 +55,7 @@ OmniCompass 是一个面向全模态视频定位与理解的综合评测基准�
 
 ## 🔥 最新动态
 
+* **`2026.12.01`** 🤝🤝 感谢 [ModelScope](https://modelscope.cn/home) 团队将 OmniCompass-VL 集成到 [EvalScope](https://evalscope.readthedocs.io/en/latest/benchmarks/omnicompass_vl.html)！现在可以通过 EvalScope 在 OmniCompass-VL 上评测模型了。
 * **`2026.10.17`** ✅✅ 我们已将 OmniCompass 集成到 [LMMs-Eval](https://github.com/EvolvingLMMs-Lab/lmms-eval) 框架！现在您可以按照[这里](https://github.com/EvolvingLMMs-Lab/lmms-eval/blob/main/lmms_eval/tasks/omnicompass/README.md)的说明，在我们的基准上评测您的模型。
 * **`2026.10.06`** 🤗🤗 我们发布 OmniCompass，一个面向全模态视频定位与理解的综合评测基准。
 
