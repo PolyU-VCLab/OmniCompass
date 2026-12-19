@@ -49,7 +49,6 @@ OmniCompass is a holistic benchmark for omni-modal video grounding and understan
 - [News](#-news)
 - [Overview](#-overview)
 - [Evaluation Pipeline](#-evaluation-pipeline)
-- [Experiments Results](#-experiments-results)
 - [Citation](#-citation)
 - [Contact](#-contact)
 
@@ -272,20 +271,6 @@ bash run.sh \
   --nframe 32 --cache-dir .cache/frames \
   --output outputs/qwen35-9b-vl --concurrency 1 --resume
 ```
-
-## 📊 Experiments Results
-
-**Evaluation results of different MLLMs on OmniCompass-VL.**
-
-<p align="center">
-  <img src="assets/results_vl.png" width="1000" alt="Evaluation results of different MLLMs on OmniCompass-VL">
-</p>
-
-**Evaluation results of different MLLMs on OmniCompass-AV.**
-
-<p align="center">
-  <img src="assets/results_av.png" width="1000" alt="Evaluation results of different MLLMs on OmniCompass-AV">
-</p>
 
 ## 📌 Citation
 

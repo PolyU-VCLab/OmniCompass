@@ -49,7 +49,6 @@ OmniCompass 是一个面向全模态视频定位与理解的综合评测基准�
 - [最新动态](#-最新动态)
 - [概览](#-概览)
 - [评测流程](#-评测流程)
-- [实验结果](#-实验结果)
 - [引用](#-引用)
 - [联系方式](#-联系方式)
 
@@ -254,20 +253,6 @@ bash run.sh \
   --nframe 32 --cache-dir .cache/frames \
   --output outputs/qwen35-9b-vl --concurrency 1 --resume
 ```
-
-## 📊 实验结果
-
-**不同 MLLM 在 OmniCompass-VL 上的评测结果。**
-
-<p align="center">
-  <img src="assets/results_vl.png" width="1000" alt="不同 MLLM 在 OmniCompass-VL 上的评测结果">
-</p>
-
-**不同 MLLM 在 OmniCompass-AV 上的评测结果。**
-
-<p align="center">
-  <img src="assets/results_av.png" width="1000" alt="不同 MLLM 在 OmniCompass-AV 上的评测结果">
-</p>
 
 ## 📌 引用
 
