@@ -43,7 +43,7 @@ def score_prediction(
     ground_truth: Mapping[str, Any],
     raw_row: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Parse and score one TG, SG, or QA response under the release contract."""
+    """Parse and score one response under the selected task's contract."""
 
     task = str(request["task"])
     raw_output = raw_row.get("raw_output")
@@ -53,6 +53,8 @@ def score_prediction(
         parse_error = raw_row.get("error") or "empty_output"
     else:
         parsed, parse_note = parse_prediction_for_scoring(task, raw_output)
+        if task == "STG" and parsed is not None and parsed["end_time"] > request["duration_seconds"] + 0.001:
+            parsed, parse_note = None, "invalid_stg"
         parse_error = parse_note if parsed is None else None
         if parsed is None:
             parse_note = None
@@ -63,10 +65,21 @@ def score_prediction(
     metric = {
         "TG": "tIoU",
         "SG": "mean_keyframe_IoU",
+        "STG": "JGS",
         "QA": "accuracy",
     }.get(task)
-
-    if parsed is not None and task == "TG":
+    stg_metrics = None
+    if task == "STG":
+        target = [ground_truth["start_time"], ground_truth["end_time"]]
+        ti, start_iou, end_iou = 0.0, 0.0, 0.0
+        if parsed is not None:
+            ti = temporal_iou([parsed["start_time"], parsed["end_time"]], target)
+            start_iou = bbox_iou(parsed["start_bbox"], ground_truth["start_bbox"])
+            end_iou = bbox_iou(parsed["end_bbox"], ground_truth["end_bbox"])
+        si = (start_iou + end_iou) / 2
+        score = ti * si
+        stg_metrics = {"tIoU": ti, "StartIoU": start_iou, "EndIoU": end_iou, "sIoU": si, "JGS": score}
+    elif parsed is not None and task == "TG":
         score = temporal_iou(
             [float(parsed[0]), float(parsed[1])],
             [
@@ -128,11 +141,12 @@ def score_prediction(
         "correct": correct if task == "QA" else None,
         "pass": (
             score > GROUNDING_PASS_THRESHOLD
-            if task in {"TG", "SG"}
+            if task in {"TG", "SG", "STG"}
             else correct
         ),
         "metric": metric,
         "ground_truth": dict(ground_truth),
         "http_status": raw_row.get("http_status"),
         "transport_error": raw_row.get("error_kind"),
+        **({"metrics": stg_metrics} if stg_metrics is not None else {}),
     }

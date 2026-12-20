@@ -9,8 +9,9 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code"))
 from extract_frames import indexed_samples, sample, targets, uniform_indices
-from omnicompass_public_adapter import evaluate_public_predictions
-from run_eval import build_content, load_predictions, parser, send_request, terminal
+from omnicompass_public_adapter import evaluate_public_predictions, render_prompt, scoring_ground_truth
+from release_tools import evaluation_questions, parse_tasks, prompts, rows, score
+from run_eval import build_content, load_predictions, parser, send_request, summary_rows, terminal
 
 
 def question(task):
@@ -40,6 +41,130 @@ class EvaluationContractTests(unittest.TestCase):
         self.assertEqual(arguments().max_completion_tokens, 32768)
         self.assertEqual(arguments().timeout, 1200)
         self.assertEqual(arguments("--max-completion-tokens", "8192").max_completion_tokens, 8192)
+
+    def test_stg_is_opt_in_and_retains_distinct_ids(self):
+        self.assertEqual(arguments().tasks, "TG,SG,QA")
+        sg = question("SG")
+        original = [question(task) for task in ("TG", "SG", "QA")]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "questions.jsonl").write_text("".join(json.dumps(q) + "\n" for q in original))
+            (root / "videos.jsonl").write_text(json.dumps({
+                "video_id": sg["video_id"], "duration_seconds": 150,
+            }) + "\n")
+            self.assertEqual(evaluation_questions(root), original)
+            all_questions = evaluation_questions(root, tasks=parse_tasks("TG,SG,STG,QA"))
+            (stg,) = evaluation_questions(root, tasks=parse_tasks("STG"))
+            self.assertEqual(all_questions, [*original, stg])
+            self.assertEqual(stg["source_question_id"], sg["question_id"])
+            self.assertNotEqual(stg["question_id"], sg["question_id"])
+            self.assertNotIn("given_interval", stg)
+            self.assertEqual(stg["ground_truth"], scoring_ground_truth(sg))
+            for setting in ("text", "text_image"):
+                prompt = render_prompt(stg, setting, 150)
+                self.assertIn(stg["question"][setting], prompt)
+                self.assertNotIn("10 seconds", prompt)
+                self.assertNotIn("20 seconds", prompt)
+                self.assertNotIn("100, 100, 300, 300", prompt)
+        for invalid in ("", "STG,STG", "STG,", "unknown"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                parse_tasks(invalid)
+
+    def test_stg_jgs_and_cs_remain_separate_from_existing_aggregates(self):
+        original = [question(task) for task in ("TG", "SG", "QA")]
+        sg = original[1]
+        ground_truth = scoring_ground_truth(sg)
+        stg = {**sg, "task": "STG", "question_id": "test_STG",
+               "duration_seconds": 100, "ground_truth": ground_truth}
+
+        def prediction(q, setting, answer):
+            return {"question_id": q["question_id"], "setting": setting,
+                    "raw_output": answer if isinstance(answer, str) else json.dumps(answer)}
+
+        settings = ("text", "text_image")
+        legacy_rows = [prediction(q, setting, scoring_ground_truth(q) if q["task"] != "QA" else "C")
+                       for q in original for setting in settings]
+        stg_rows = [
+            prediction(stg, "text", {**ground_truth, "end_time": 15, "end_bbox": [0, 0, 10, 10]}),
+            prediction(stg, "text_image", ground_truth),
+        ]
+        legacy = evaluate_public_predictions(original, legacy_rows)["tracks"]["VL"]
+        mixed_report = evaluate_public_predictions([*original, stg], [*legacy_rows, *stg_rows])
+        info = mixed_report["tracks"]["VL"]
+        self.assertEqual(info["paired_cs"]["overall"], legacy["paired_cs"]["overall"])
+        for task in ("TG", "SG", "QA"):
+            self.assertEqual(info["paired_cs"]["tasks"][task], legacy["paired_cs"]["tasks"][task])
+        self.assertEqual(mixed_report["parsed_predictions"][-2]["metrics"], {
+            "tIoU": 0.5, "StartIoU": 1.0, "EndIoU": 0.0, "sIoU": 0.5, "JGS": 0.25,
+        })
+        self.assertEqual(info["main_metrics"]["text_target"]["STG_JGS"], 0.25)
+        self.assertEqual(info["paired_cs"]["tasks"]["STG"]["value"], 0.25)
+        stg_only = evaluate_public_predictions([stg], stg_rows)["tracks"]["VL"]
+        self.assertIsNone(stg_only["paired_cs"]["overall"])
+        self.assertIsNone(stg_only["main_metrics"]["text_target"]["Overall"])
+
+    def test_stg_prompt_export_and_single_setting_score(self):
+        sg = {**question("SG"), "track": "AV", "reference_image": "ref.png"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "questions.jsonl").write_text(json.dumps(sg) + "\n")
+            (root / "videos.jsonl").write_text(json.dumps({
+                "video_id": sg["video_id"], "duration_seconds": 30, "video_path": "test.mp4",
+                "has_audio": True,
+            }) + "\n")
+            args = {"track": "AV", "video_ids": [sg["video_id"]], "tasks": ("STG",)}
+            prompts(root, root / "prompts", **args)
+            text, image = rows(root / "prompts")
+            self.assertEqual(text["source_question_id"], sg["question_id"])
+            self.assertEqual(text["audio_source"], "test.mp4")
+            self.assertIsNone(text["reference_image"])
+            self.assertEqual(image["reference_image"], "ref.png")
+            self.assertEqual(image["media_order"],
+                             ["timestamped_video_frames", "audio", "reference_image", "prompt"])
+            self.assertNotIn("ground_truth", image)
+            self.assertNotIn("given_interval", image)
+            answer = json.dumps(scoring_ground_truth(sg))
+            prediction = {"question_id": image["question_id"], "setting": "text_image",
+                          "raw_output": f"```json\n{answer}\n```"}
+            (root / "predictions").write_text(json.dumps(prediction) + "\n")
+            score(root, root / "predictions", root / "report", settings=("text_image",), **args)
+            report = json.loads((root / "report").read_text())
+            self.assertIsNone(report["tracks"]["AV"]["paired_cs"])
+            self.assertFalse(report["parsed_predictions"][0]["canonical_format"])
+            metrics = [r for r in summary_rows(report, "AV") if r["task"] == "STG"]
+            self.assertEqual([r["metric"] for r in metrics], ["m_tIoU", "m_sIoU", "JGS"])
+            for row in metrics:
+                self.assertIsNone(row["cs"])
+                self.assertIsNone(row["text"])
+                self.assertEqual(row["text_image"], 1.0)
+
+    def test_stg_empty_invalid_and_transport_states(self):
+        stg = {**question("SG"), "task": "STG", "duration_seconds": 30,
+               "ground_truth": scoring_ground_truth(question("SG"))}
+        valid = {"question_id": stg["question_id"], "setting": "text_image",
+                 "raw_output": json.dumps(stg["ground_truth"])}
+        for answer, extra, parse_error in (
+            ("", {}, "empty_output"),
+            (json.dumps({**stg["ground_truth"], "end_time": 40}), {}, "invalid_stg"),
+            (json.dumps({**stg["ground_truth"], "end_time": 10}), {}, "invalid_stg"),
+            (json.dumps({**stg["ground_truth"], "start_time": "10"}), {}, "invalid_stg"),
+            (json.dumps({**stg["ground_truth"], "start_bbox": [0, 0, 1001, 10]}), {}, "invalid_stg"),
+            ("", {"error": "timeout", "error_kind": "transport"}, "timeout"),
+            ("", {"error": "content_policy_violation", "error_kind": "content_policy"}, "content_policy_violation"),
+        ):
+            with self.subTest(answer=answer, extra=extra):
+                report = evaluate_public_predictions([stg], [
+                    {**valid, "setting": "text", "raw_output": answer, **extra}, valid,
+                ])
+                scored = report["parsed_predictions"][0]
+                info = report["tracks"]["VL"]
+                self.assertEqual(scored["score"], 0)
+                self.assertEqual(scored["parse_error"], parse_error)
+                self.assertEqual(info["complete"], extra.get("error_kind") != "transport")
+                self.assertEqual(len(info["scoring_ids"]), 1 if extra else 2)
+                paired = info["paired_cs"]["tasks"]["STG"]
+                self.assertEqual(paired["value"], None if extra else 0)
+                self.assertEqual(paired["scored_pairs"], 0 if extra else 1)
 
     def test_exact_sampling_count_and_no_model_specific_cap(self):
         for count in (32, 64, 128, 1024):

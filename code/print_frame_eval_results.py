@@ -142,6 +142,7 @@ def build_main_metrics(
         raise ValueError(
             f"unknown target specifications: {sorted(unknown_conditions)}"
         )
+    has_stg = any(row.get("task") == "STG" for row in parsed_rows)
     for condition in CONDITION_ORDER:
         if condition not in selected_conditions:
             continue
@@ -170,4 +171,10 @@ def build_main_metrics(
             "QA_accuracy": qa_mean,
             "Overall": overall,
         }
+        if has_stg:
+            stg = [row["metrics"] for row in parsed_rows
+                   if row.get("task") == "STG" and row["target_specification"] == condition
+                   and (scoring_ids is None or str(row["request_id"]) in scoring_ids)]
+            for name, key in (("m_tIoU", "tIoU"), ("m_sIoU", "sIoU"), ("JGS", "JGS")):
+                output[condition][f"STG_{name}"] = mean([metrics[key] for metrics in stg])
     return output

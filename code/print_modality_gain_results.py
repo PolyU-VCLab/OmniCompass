@@ -34,7 +34,9 @@ def build_paired_cs(
         return None
 
     tasks: dict[str, Any] = {}
-    for task in TASK_ORDER:
+    has_stg = any(row.get("task") == "STG" for row in parsed_rows)
+    task_order = (*TASK_ORDER, "STG") if has_stg else TASK_ORDER
+    for task in task_order:
         video_ids = sorted(
             {
                 str(row["video_id"])
@@ -84,6 +86,8 @@ def build_paired_cs(
                     temporal_iou(image_prediction, target),
                     temporal_iou(text_prediction, image_prediction),
                 )
+            elif task == "STG":
+                value = min(text_row["score"], image_row["score"])
             else:
                 value = statistics.mean(
                     min(
@@ -110,6 +114,8 @@ def build_paired_cs(
             "paired successful-response intersection; QA requires both "
             "answers correct; TG/SG take the minimum of both GT overlaps "
             "and their mutual overlap; successful unparseable pairs score zero"
+            + ("; STG averages the smaller JGS of each eligible pair and is reported separately"
+               if has_stg else "")
         ),
         "tasks": tasks,
         "overall": statistics.mean(available) if available else None,

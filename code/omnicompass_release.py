@@ -36,6 +36,8 @@ def parse_prediction(task: str, raw_output: Any) -> tuple[Any | None, str | None
         return parse_tg_prediction(raw_output)
     if task == "SG":
         return parse_sg_prediction(raw_output)
+    if task == "STG":
+        return parse_stg_prediction(raw_output)
     if task == "QA":
         return parse_qa_prediction(raw_output)
     return None, f"unsupported_task_{task}"
@@ -92,6 +94,41 @@ def parse_sg_prediction(raw_output: Any) -> tuple[dict[str, Any] | None, str | N
         "end_time": end,
         "end_bbox": end_box,
     }, None
+
+def parse_stg_prediction(
+    raw_output: Any, *, for_scoring: bool = False,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """STG requires numeric timestamps and two non-degenerate xyxy boxes."""
+    payload = raw_output
+    if isinstance(raw_output, str):
+        if for_scoring:
+            # The original STG scorer accepts a flat answer inside surrounding prose.
+            match = re.search(r'\{[^{}]*"start_time"[^{}]*\}', raw_output, re.S)
+            if not match:
+                return None, "invalid_stg"
+            raw_output = match[0]
+        try:
+            payload = json.loads(raw_output)
+        except ValueError:
+            return None, "invalid_stg"
+    if not isinstance(payload, Mapping):
+        return None, "invalid_stg"
+    start, end = payload.get("start_time"), payload.get("end_time")
+    if (type(start) not in (int, float) or type(end) not in (int, float)
+            or not 0 <= start < end < math.inf):
+        return None, "invalid_stg"
+    parsed = {"start_time": start, "end_time": end}
+    for key in ("start_bbox", "end_bbox"):
+        box = payload.get(key)
+        if (not isinstance(box, (list, tuple)) or len(box) != 4
+                or not all(type(value) in (int, float) and 0 <= value <= 1000 for value in box)
+                or not (box[0] < box[2] and box[1] < box[3])):
+            return None, "invalid_stg"
+        parsed[key] = list(box)
+    if not for_scoring and payload.keys() != parsed.keys():
+        return None, "invalid_stg"
+    return parsed, None
+
 
 def parse_qa_prediction(raw_output: Any) -> tuple[str | None, str | None]:
     if not isinstance(raw_output, str):
@@ -331,6 +368,8 @@ def parse_prediction_for_scoring(
         return parse_tg_prediction_for_scoring(raw_output)
     if task == "SG":
         return parse_sg_prediction_for_scoring(raw_output)
+    if task == "STG":
+        return parse_stg_prediction(raw_output, for_scoring=True)
     if task == "QA":
         return parse_qa_prediction_for_scoring(raw_output)
     return None, f"unsupported_task_{task}"

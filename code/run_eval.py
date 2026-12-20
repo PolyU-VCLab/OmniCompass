@@ -18,7 +18,8 @@ from urllib.parse import urlsplit
 
 from extract_frames import extract_video
 from extract_audio import extract_audio, PROTOCOL as AUDIO_PROTOCOL, ENCODING as AUDIO_ENCODING
-from release_tools import rows, safe, selected_questions, selected_videos, sha
+from release_tools import (DEFAULT_TASKS, TASK_HELP, evaluation_questions, parse_tasks,
+                           rows, safe, selected_videos, sha)
 from omnicompass_public_adapter import evaluate_public_predictions, render_prompt, uses_audio
 from omnicompass_release import format_number
 from print_frame_eval_results import is_content_policy_error, is_terminal_policy_refusal
@@ -196,12 +197,20 @@ def send_request(args, secret, content, question, setting):
 
 def summary_rows(report, track):
     info = report["tracks"][track]
+    values = info["main_metrics"]
+    metrics = [("TG", "m_tIoU", "TG_m_tIoU", True), ("SG", "m_sIoU", "SG_m_sIoU", True)]
+    if any("STG_JGS" in setting for setting in values.values()):
+        metrics.extend([
+            ("STG", "m_tIoU", "STG_m_tIoU", False),
+            ("STG", "m_sIoU", "STG_m_sIoU", False),
+            ("STG", "JGS", "STG_JGS", True),
+        ])
+    metrics.append(("QA", "Accuracy", "QA_accuracy", True))
     output = []
-    for task, metric in (("TG", "TG_m_tIoU"), ("SG", "SG_m_sIoU"), ("QA", "QA_accuracy")):
-        values = info["main_metrics"]
-        cs = ((info["paired_cs"] or {}).get("tasks") or {}).get(task, {})
+    for task, label, metric, paired in metrics:
+        cs = ((info["paired_cs"] or {}).get("tasks") or {}).get(task, {}) if paired else {}
         output.append({
-            "task": task, "metric": {"TG": "m_tIoU", "SG": "m_sIoU", "QA": "Accuracy"}[task],
+            "task": task, "metric": label,
             "text": values.get("text_target", {}).get(metric),
             "text_image": values.get("reference_image", {}).get(metric),
             "cs": cs.get("value") if info["complete"] else None,
@@ -246,10 +255,8 @@ def run_locked(args):
     started = time.monotonic()
     thinking = thinking_parameters(args)
     settings = ("text", "text_image") if args.setting == "both" else (args.setting,)
-    tasks = args.tasks.split(",")
-    if not tasks or len(set(tasks)) != len(tasks) or not set(tasks) <= {"TG", "SG", "QA"}:
-        raise ValueError("--tasks must be a comma-separated subset of TG,SG,QA")
-    questions = [q for q in selected_questions(args.data, args.video_id, args.track) if q["task"] in tasks]
+    tasks = parse_tasks(args.tasks)
+    questions = evaluation_questions(args.data, args.video_id, args.track, tasks)
     if not questions:
         raise ValueError("Empty question selection")
     videos = {v["video_id"]: v for v in selected_videos(args.data, args.video_id)
@@ -431,7 +438,7 @@ def parser():
     cli.add_argument("--api-base", required=True)
     cli.add_argument("--api-key-env", default="OMNICOMPASS_API_KEY")
     cli.add_argument("--track", choices=["VL", "AV"], required=True)
-    cli.add_argument("--tasks", default="TG,SG,QA")
+    cli.add_argument("--tasks", default=",".join(DEFAULT_TASKS), help=TASK_HELP)
     cli.add_argument("--setting", choices=["text", "text_image", "both"], required=True)
     sampling = cli.add_mutually_exclusive_group(required=True)
     sampling.add_argument("--nframe", type=int)

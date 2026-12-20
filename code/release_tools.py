@@ -9,6 +9,17 @@ from pathlib import Path, PurePosixPath
 import shutil
 import tarfile
 
+DEFAULT_TASKS = ("TG", "SG", "QA")
+EVAL_TASKS = ("TG", "SG", "STG", "QA")
+TASK_HELP = f"Comma-separated selection from {','.join(EVAL_TASKS)} (default: {','.join(DEFAULT_TASKS)})"
+
+
+def parse_tasks(value):
+    tasks = tuple(task.strip() for task in value.split(","))
+    if len(set(tasks)) != len(tasks) or not set(tasks) <= set(EVAL_TASKS):
+        raise ValueError(f"--tasks must be a comma-separated subset of {','.join(EVAL_TASKS)}")
+    return tasks
+
 
 def rows(path):
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
@@ -46,6 +57,32 @@ def selected_questions(data, video_ids=None, track=None):
         raise ValueError("Duplicate question IDs")
     return [q for q in questions if q["video_id"] in videos and
             (track is None or q["track"] == track)]
+
+
+def evaluation_questions(data, video_ids=None, track=None, tasks=DEFAULT_TASKS):
+    """Keep the frozen release intact and derive STG only when requested."""
+    questions = selected_questions(data, video_ids, track)
+    selected = [q for q in questions if q["task"] in tasks]
+    if "STG" not in tasks:
+        return selected
+
+    durations = {v["video_id"]: v["duration_seconds"] for v in selected_videos(data, video_ids)}
+    for question in questions:
+        if question["task"] != "SG":
+            continue
+        stg = dict(question)
+        start, end = stg.pop("given_interval")
+        stg.update(
+            task="STG",
+            question_id=f"{question['question_id']}--stg",
+            source_question_id=question["question_id"],
+            duration_seconds=durations[question["video_id"]],
+            ground_truth={**question["ground_truth"], "start_time": start, "end_time": end},
+        )
+        selected.append(stg)
+    if len({q["question_id"] for q in selected}) != len(selected):
+        raise ValueError("Duplicate evaluation question IDs")
+    return selected
 
 
 def media_selection(data, video_ids):
@@ -120,12 +157,12 @@ def extract(data, out, video_ids):
     return {"extracted_files": len(written), "selection": video_ids or "all"}
 
 
-def prompts(data, out, video_ids, track, settings=("text", "text_image"), tasks=("TG", "SG", "QA"),
+def prompts(data, out, video_ids, track, settings=("text", "text_image"), tasks=DEFAULT_TASKS,
             audio_mode="auto"):
     from omnicompass_public_adapter import render_prompt, uses_audio
 
     videos = {v["video_id"]: v for v in selected_videos(data, video_ids)}
-    questions = [q for q in selected_questions(data, video_ids, track) if q["task"] in tasks]
+    questions = evaluation_questions(data, video_ids, track, tasks)
     count = 0
     with out.open("x") as handle:
         for question in questions:
@@ -146,15 +183,17 @@ def prompts(data, out, video_ids, track, settings=("text", "text_image"), tasks=
                                   (["audio"] if enabled else []) +
                                   (["reference_image"] if reference else []) + ["prompt"],
                 }
+                if question["task"] == "STG":
+                    row["source_question_id"] = question["source_question_id"]
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
                 count += 1
     return {"requests": count, "model_calls": 0, "frames": "chosen_by_evaluation_config"}
 
 
-def score(data, predictions, out, video_ids, track, settings=("text", "text_image"), tasks=("TG", "SG", "QA")):
+def score(data, predictions, out, video_ids, track, settings=("text", "text_image"), tasks=DEFAULT_TASKS):
     from omnicompass_public_adapter import evaluate_public_predictions
 
-    questions = [q for q in selected_questions(data, video_ids, track) if q["task"] in tasks]
+    questions = evaluation_questions(data, video_ids, track, tasks)
     if not questions:
         raise ValueError("Empty question selection")
     report = evaluate_public_predictions(questions, rows(predictions), settings)
@@ -205,14 +244,15 @@ def main():
     parser.add_argument("--track", choices=["VL", "AV"])
     parser.add_argument("--predictions", type=Path)
     parser.add_argument("--setting", choices=["text", "text_image", "both"], default="both")
-    parser.add_argument("--tasks", default="TG,SG,QA")
+    parser.add_argument("--tasks", default=",".join(DEFAULT_TASKS), help=TASK_HELP)
     parser.add_argument("--audio", choices=["auto", "on", "off"], default="auto",
                         help="Prompt export only: audio from MP4, auto follows track defaults")
     args = parser.parse_args()
     settings = ("text", "text_image") if args.setting == "both" else (args.setting,)
-    tasks = args.tasks.split(",")
-    if not tasks or len(set(tasks)) != len(tasks) or not set(tasks) <= {"TG", "SG", "QA"}:
-        parser.error("--tasks must be a comma-separated subset of TG,SG,QA")
+    try:
+        tasks = parse_tasks(args.tasks)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.command in {"extract", "prompts", "score"} and args.out is None:
         parser.error("--out is required")
     if args.command == "score" and args.predictions is None:

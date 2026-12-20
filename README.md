@@ -54,6 +54,7 @@ OmniCompass is a holistic benchmark for omni-modal video grounding and understan
 
 ## 🔥 News
 
+* **`2026.12.20`** 🤗🤗 We’ve added **Spatiotemporal Grounding (STG)** to evaluate how well frontier models understand fine-grained spatial and temporal details in videos. See our [project homepage](https://omnicompass.netlify.app/#extensions) for the evaluation protocol and results.
 * **`2026.12.01`** 🤝🤝 Thanks to the [ModelScope](https://modelscope.cn/home) team for integrating OmniCompass-VL into [EvalScope](https://evalscope.readthedocs.io/en/latest/benchmarks/omnicompass_vl.html)! You can now evaluate your models on OmniCompass-VL through EvalScope.
 * **`2026.10.17`** ✅✅ We have integrated OmniCompass into [LMMs-Eval](https://github.com/EvolvingLMMs-Lab/lmms-eval)! You can now evaluate your models on our benchmark by following the instructions [here](https://github.com/EvolvingLMMs-Lab/lmms-eval/blob/main/lmms_eval/tasks/omnicompass/README.md).
 * **`2026.10.06`** 🤗🤗 We release OmniCompass, a holistic benchmark for omni-modal video grounding and understanding.
@@ -153,13 +154,13 @@ read -r -s -p "API key: " OMNICOMPASS_API_KEY; echo
 export OMNICOMPASS_API_KEY
 ```
 
-Run all three tasks on OmniCompass-VL:
+Run the default OmniCompass-VL tasks. Omitting `--tasks` runs `TG,SG,QA`.
 
 ```bash
 bash run.sh \
   --data "$DATA_ROOT" --api-base "$API_BASE" \
   --model "$MODEL_ID" --display-model "$MODEL_NAME" \
-  --track VL --tasks TG,SG,QA --setting both \
+  --track VL --setting both \
   --nframe 64 --cache-dir .cache/frames \
   --output outputs/my-model-vl --concurrency 4 --resume
 ```
@@ -167,6 +168,19 @@ bash run.sh \
 For OmniCompass-AV, change `--track VL` to `--track AV` and use a different
 output directory. The endpoint must support multiple images and, when audio is
 enabled, `input_audio`. By default, VL uses vision only and AV includes audio.
+
+Use `--tasks TG,SG,STG,QA` to run all four tasks, or `--tasks STG` to run
+spatiotemporal grounding alone. Use a separate output directory when changing
+task selection. The same task options apply to `code/release_tools.py prompts`
+and `code/release_tools.py score`.
+
+STG derives its labels from the released SG annotations. The model predicts the
+start and end times and both endpoint boxes without being given the event
+interval. For each answer, JGS is temporal IoU multiplied by the mean IoU of
+the two endpoint boxes. Each setting reports mean temporal IoU, mean spatial
+IoU, and mean JGS. With both settings, CS-STG averages the lower JGS in each
+eligible Text/Text+Image pair. The existing TG/SG/QA aggregate and leaderboard
+keep their original definitions. The OmniCompass CLI provides this STG option.
 
 **Frame sampling**
 
@@ -202,7 +216,7 @@ for each modality configuration.
 | Option | Usage |
 | --- | --- |
 | `--setting text` / `text_image` / `both` | Run either setting or both; CS requires both |
-| `--tasks TG,SG,QA` | Choose one or more tasks, separated by commas |
+| `--tasks TG,SG,STG,QA` | Choose tasks separated by commas. The default is `TG,SG,QA`. Use `--tasks STG` for STG only. |
 | `--nframe 64` / `--fps 1` | Choose a frame count or sampling frequency; frames are cached |
 | `--video-id oc_516` | Test one video before a full run |
 | `--max-requests 0` | Prepare selected media without model calls; exit code 2 and INCOMPLETE are expected |

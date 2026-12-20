@@ -54,6 +54,7 @@ OmniCompass 是一个面向全模态视频定位与理解的综合评测基准�
 
 ## 🔥 最新动态
 
+* **`2026.12.20`** 🤗🤗 我们新增了**时空定位**（Spatiotemporal Grounding，STG）任务及评测，旨在评估前沿模型对视频时空信息的细粒度理解能力。评测细节和结果见[项目主页](https://omnicompass.netlify.app/#extensions)。
 * **`2026.12.01`** 🤝🤝 感谢 [ModelScope](https://modelscope.cn/home) 团队将 OmniCompass-VL 集成到 [EvalScope](https://evalscope.readthedocs.io/en/latest/benchmarks/omnicompass_vl.html)！现在可以通过 EvalScope 在 OmniCompass-VL 上评测模型了。
 * **`2026.10.17`** ✅✅ 我们已将 OmniCompass 集成到 [LMMs-Eval](https://github.com/EvolvingLMMs-Lab/lmms-eval) 框架！现在您可以按照[这里](https://github.com/EvolvingLMMs-Lab/lmms-eval/blob/main/lmms_eval/tasks/omnicompass/README.md)的说明，在我们的基准上评测您的模型。
 * **`2026.10.06`** 🤗🤗 我们发布 OmniCompass，一个面向全模态视频定位与理解的综合评测基准。
@@ -144,13 +145,13 @@ read -r -s -p "API key: " OMNICOMPASS_API_KEY; echo
 export OMNICOMPASS_API_KEY
 ```
 
-运行 OmniCompass-VL 的全部三个任务：
+运行 OmniCompass-VL 的默认任务。省略 `--tasks` 时，只跑 `TG,SG,QA`。
 
 ```bash
 bash run.sh \
   --data "$DATA_ROOT" --api-base "$API_BASE" \
   --model "$MODEL_ID" --display-model "$MODEL_NAME" \
-  --track VL --tasks TG,SG,QA --setting both \
+  --track VL --setting both \
   --nframe 64 --cache-dir .cache/frames \
   --output outputs/my-model-vl --concurrency 4 --resume
 ```
@@ -158,6 +159,16 @@ bash run.sh \
 评测 OmniCompass-AV 时，将 `--track VL` 改为 `--track AV`，
 并使用不同的输出目录。API 必须支持多图输入；启用音频时，还须支持 `input_audio`。
 默认情况下，VL 只使用视觉输入，AV 同时使用音频。
+
+显式传入 `--tasks TG,SG,STG,QA` 可运行全部四项，使用 `--tasks STG`
+可单独评测时空定位。切换任务组合时请使用独立的输出目录。
+`code/release_tools.py prompts` 和 `code/release_tools.py score` 也支持这些参数。
+
+STG 沿用已发布的 SG 标注。题面隐藏事件起止时间，模型需要预测两个时间点及对应的目标框。
+每条回答的空间 IoU 取两个目标框 IoU 的平均值，乘以时间 IoU 得到 JGS。
+每种指代分别报告时间 IoU、空间 IoU 和 JGS 的均值。两种指代都参与评分时，
+CS-STG 对每个有效题对取较低的 JGS，再取平均。原 TG、SG、QA 综合分与榜单口径保持不变。
+这里的 STG 选项适用于 OmniCompass 自带的命令行工具。
 
 **抽帧**
 
@@ -190,7 +201,7 @@ Prompt 会随实际输入调整，结果中也会记录该配置。
 | 参数 | 用途 |
 | --- | --- |
 | `--setting text` / `text_image` / `both` | 单独评测一种设置或同时评测两种；计算 CS 需要两种设置 |
-| `--tasks TG,SG,QA` | 选择一个或多个任务，以逗号分隔 |
+| `--tasks TG,SG,STG,QA` | 用逗号分隔任务，默认只跑 `TG,SG,QA`。单跑 STG 用 `--tasks STG`。 |
 | `--nframe 64` / `--fps 1` | 选择固定帧数或采样频率；抽取的帧会缓存 |
 | `--video-id oc_516` | 在全量评测前先测试一个视频 |
 | `--max-requests 0` | 只准备所选媒体，不调用模型；退出码 2 和 INCOMPLETE 为预期结果 |

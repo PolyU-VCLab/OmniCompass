@@ -28,6 +28,10 @@ requests; AV has 240 videos and 1,440 requests. Include all three tasks.
 VL uses video without audio; AV uses video and complete audio.
 Do not submit smoke tests, subsets, incomplete runs or modality ablations.
 
+For HF export, omit `--tasks` or specify `--tasks TG,SG,QA`. The exporter
+expects exactly those three tasks. To evaluate STG as well, run `--tasks STG`
+in a separate output directory. STG has its own score and does not enter Overall CS.
+
 Keep the output directory from `bash run.sh`, including `run_config.json`,
 `input_receipts.json` and `predictions.jsonl`. Record the actual evaluation date,
 model revision and a public evidence URL. Publish redacted settings, per-example
@@ -37,9 +41,8 @@ paths and embedded media before sharing logs.
 ## Export a result
 
 Install the current dependencies with `pip install -r requirements-api.txt`.
-Finish or resume existing evaluations in their original pinned checkout; the
-runner rejects code changes during resume. Use an updated checkout for export
-only after the run is complete.
+Finish, resume, and export existing evaluations in their original pinned
+checkout; both the runner and exporter reject protocol file changes.
 From the code repository, after a complete evaluation:
 
 ```bash

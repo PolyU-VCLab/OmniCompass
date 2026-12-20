@@ -32,7 +32,7 @@ def scoring_ground_truth(question: Mapping[str, Any]) -> dict[str, Any]:
     if question["task"] == "SG":
         start, end = question["given_interval"]
         gt.update(start_time=start, end_time=end)
-    elif question["task"] not in {"TG", "QA"}:
+    elif question["task"] not in {"TG", "STG", "QA"}:
         raise ValueError(f"Unknown task: {question['task']}")
     return gt
 
@@ -49,6 +49,7 @@ def make_request(question: Mapping[str, Any], setting: str) -> dict[str, Any]:
         "task": question["task"],
         "target_specification": SETTINGS[setting],
         "ground_truth": scoring_ground_truth(question),
+        **({"duration_seconds": question["duration_seconds"]} if question["task"] == "STG" else {}),
     }
 
 
@@ -56,6 +57,22 @@ def render_prompt(
     question: Mapping[str, Any], setting: str, duration_seconds: float,
     use_audio: bool | None = None,
 ) -> str:
+    if question["task"] == "STG":
+        if setting not in SETTINGS:
+            raise ValueError(f"Unknown setting: {setting}")
+        # Match the STG prompt used for the model-only runs without reading the labels.
+        return (
+            f"The video lasts {duration_seconds:g} seconds.\nQuestion: {question['question'][setting]}\n"
+            "Find when the event described in the question starts and ends in the full video. "
+            "Cover the full duration of the event from onset to completion rather than only a brief peak moment. "
+            "At your predicted start time, draw a tight bounding box around the specified target. "
+            "At your predicted end time, draw another tight bounding box around the same target. "
+            "Give times in seconds from the beginning of the video, using decimals when needed. "
+            "Use [x1, y1, x2, y2] (left, top, right, bottom) coordinates normalized to 0-1000 relative to the full frame. "
+            "Return only one JSON object:\n"
+            '{"start_time": <seconds>, "start_bbox": [<a>, <b>, <c>, <d>], '
+            '"end_time": <seconds>, "end_bbox": [<a>, <b>, <c>, <d>]}'
+        )
     request = make_request(question, setting)
     gt = dict(request["ground_truth"])
     if question["task"] == "QA":
