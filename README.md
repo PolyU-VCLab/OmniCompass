@@ -54,7 +54,7 @@ OmniCompass is a holistic benchmark for omni-modal video grounding and understan
 
 ## 🔥 News
 
-* **`2026.12.20`** 🤗🤗 We’ve added **Spatiotemporal Grounding (STG)** to evaluate how well frontier models understand fine-grained spatial and temporal details in videos. See our [project homepage](https://omnicompass.netlify.app/#extensions) for the evaluation protocol and results.
+* **`2026.12.20`** 🤗🤗 We’ve added **Spatiotemporal Grounding (STG)**, with the protocol and results on our [homepage](https://omnicompass.netlify.app/#extensions).
 * **`2026.12.01`** 🤝🤝 Thanks to the [ModelScope](https://modelscope.cn/home) team for integrating OmniCompass-VL into [EvalScope](https://evalscope.readthedocs.io/en/latest/benchmarks/omnicompass_vl.html)! You can now evaluate your models on OmniCompass-VL through EvalScope.
 * **`2026.10.17`** ✅✅ We have integrated OmniCompass into [LMMs-Eval](https://github.com/EvolvingLMMs-Lab/lmms-eval)! You can now evaluate your models on our benchmark by following the instructions [here](https://github.com/EvolvingLMMs-Lab/lmms-eval/blob/main/lmms_eval/tasks/omnicompass/README.md).
 * **`2026.10.06`** 🤗🤗 We release OmniCompass, a holistic benchmark for omni-modal video grounding and understanding.
